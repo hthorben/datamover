@@ -3,7 +3,7 @@ import argparse
 import os
 import math
 
-RANDOM_STIMULI = False  # If False, counting stimuli are generated in a counting fashion
+RANDOM_STIMULI = True  # If False, counting stimuli are generated in a counting fashion
 WORD_ALIGNED = False     # If True, matrices are aligned to word boundaries by zero-padding
 
 # ToDo(cdurrer): small matrices (N < BW) not working
@@ -25,6 +25,20 @@ def convert_memory_to_vector(memory, elem_width, word_width):
         elements = extract_elements_from_word(word, word_width, elem_width)
         vector.extend(elements)
     return vector
+
+def data_header_format(data, elements_per_line=16):
+    lines = []
+    for i in range(0, len(data), elements_per_line):
+        line_elements = data[i:i + elements_per_line]
+        formatted_elements = [f"0x{elem:02x}" for elem in line_elements]
+        # Add comma except for the last element
+        if i + elements_per_line < len(data):
+            line = "  " + ", ".join(formatted_elements) + ","
+        else:
+            # Last line - no trailing comma
+            line = "  " + ", ".join(formatted_elements)
+        lines.append(line)
+    return lines
 
 def generate_random_hex(size, word_width):
     """Generate random word_width hex values."""
@@ -89,6 +103,41 @@ def write_file(output_dir, filename, content):
     with open(filepath, "w") as file:
         file.write("\n".join(content) + "\n")
 
+def write_data_header_file(output_dir, input_matrix, output_matrix):
+    """Write input and output matrices to a C header file."""
+    os.makedirs(output_dir, exist_ok=True)  # Ensure directory exists
+    filepath = os.path.join(output_dir, "data.h")
+    size_m = len(input_matrix)
+    size_n = len(input_matrix[0]) if size_m > 0 else 0
+
+    input_flat = [elem for row in input_matrix for elem in row]
+    output_flat = [elem for row in output_matrix for elem in row]
+
+    data_h_string = [
+        "#pragma once",
+        "",
+        "#include <stdint.h>",
+        "",
+        f"#define SIZE_M {size_m}",
+        f"#define SIZE_N {size_n}",
+        "",
+        f"uint8_t golden_in [SIZE_M*SIZE_N] = {{",
+    ]
+    data_h_string.extend(data_header_format(input_flat))
+    data_h_string.extend([
+        "};",
+        "",
+        f"uint8_t golden_out [SIZE_M*SIZE_N] = {{",
+    ])
+    data_h_string.extend(data_header_format(output_flat))
+    data_h_string.extend([
+        "};",
+        ""
+    ])
+    with open(filepath, "w") as file:
+        file.write("\n".join(data_h_string))
+    return
+
 def transpose(matrix, size_n, size_m, transp_mode):
     transposed = [[0 for _ in range(size_m * transp_mode)] for _ in range(size_n // transp_mode)]
     for d1 in range(size_m):
@@ -99,12 +148,16 @@ def transpose(matrix, size_n, size_m, transp_mode):
     return transposed
 
 def cim_layout(matrix, size_n, size_m, cim_mode, cim_inner_dim, cim_outer_dim):
-    # ToDo(cdurrer): implement CIM mode
-    cim_matrix = [[0 for _ in range(size_m * cim_inner_dim)] for _ in range(size_n // cim_inner_dim)]
-    for d2 in range(size_n // cim_inner_dim):
+    if cim_mode == 0:   # row-major -> A-Layout
+        row_tile_size = cim_inner_dim
+    elif cim_mode == 1:               # row-major -> B-Layout
+        row_tile_size = cim_outer_dim
+    else:
+        raise ValueError("[GM] cim_mode must be 0 (A-Layout) or 1 (B-Layout).")
+    cim_matrix = [[0 for _ in range(size_m * row_tile_size)] for _ in range(size_n // row_tile_size)]
+    for d2 in range(size_n // row_tile_size):
         for d1 in range(size_m):
-            cim_matrix[d2][(d1*cim_inner_dim):(d1*cim_inner_dim+cim_inner_dim)] = matrix[d1][d2*(cim_inner_dim):(d2*cim_inner_dim+cim_inner_dim)]
-
+            cim_matrix[d2][(d1*row_tile_size):(d1*row_tile_size+row_tile_size)] = matrix[d1][d2*(row_tile_size):(d2*row_tile_size+row_tile_size)]
     return cim_matrix
 
 def main():
@@ -113,24 +166,12 @@ def main():
     parser.add_argument("--mem_size", type=int, default=0x30, help="Memory size in words")
     parser.add_argument("--read_base_addr", type=int, default=0x00, help="Base address for read operations")
     parser.add_argument("--write_base_addr", type=int, default=0x20, help="Base address for write operations")
-    parser.add_argument("--read_d0_stride", type=int, default=4, help="Stride for d0 read (in bytes)")
-    parser.add_argument("--read_d1_stride", type=int, default=16, help="Stride for d1 read (in bytes)")
-    parser.add_argument("--read_d2_stride", type=int, default=64, help="Stride for d2 read (in bytes)")
-    parser.add_argument("--read_d0_length", type=int, default=4, help="Length for d0 read")
-    parser.add_argument("--read_d1_length", type=int, default=4, help="Length for d1 read")
-    parser.add_argument("--read_tot_length", type=int, default=16, help="Total read length")
-    parser.add_argument("--write_d0_stride", type=int, default=4, help="Stride for d0 write (in bytes)")
-    parser.add_argument("--write_d1_stride", type=int, default=16, help="Stride for d1 write (in bytes)")
-    parser.add_argument("--write_d2_stride", type=int, default=64, help="Stride for d2 write (in bytes)")
-    parser.add_argument("--write_d0_length", type=int, default=4, help="Length for d0 write")
-    parser.add_argument("--write_d1_length", type=int, default=4, help="Length for d1 write")
     parser.add_argument("--bandwidth_bits", type=int, default=4, help="Number of bits per transaction")
     parser.add_argument("--num_elem_word", type=int, default=4, help="Number of elements in a memory bank word")
     parser.add_argument("--elem_width", type=int, default=8, help="Width of each element (in bits)")
     parser.add_argument("--misaligned_accesses", type=int, default=0, help="Enable misaligned accesses (0=disabled, 1=enabled)")
     parser.add_argument("--datamover_mode", type=int, default=0, help="Datamover mode (0=normal, 1=CIM)")
     parser.add_argument("--transp_mode", type=int, default=0, help="Transposition mode (3'b000 = none, 3'b001 = 1 elem, 3'b010 = 2 elem, 3'b100 = 4 elem)")
-    parser.add_argument("--transp_len", type=int, default=0, help="Transposition length")
     parser.add_argument("--cim_mode", type=int, default=0, help="CIM mode (0=normal, 1=CIM)")
     parser.add_argument("--cim_inner_dim", type=int, default=4, help="CIM inner dimension")
     parser.add_argument("--cim_outer_dim", type=int, default=4, help="CIM outer dimension")
@@ -143,19 +184,16 @@ def main():
     BANDWIDTH_ALIGNED = args.bandwidth_bits - (args.misaligned_accesses * (args.elem_width * args.num_elem_word))
     MEMORY_SIZE = args.mem_size  # Set global memory size
     BANDWIDTH_ELEMS = BANDWIDTH_ALIGNED // args.elem_width
-    BANDWIDTH_WORDS = BANDWIDTH_ELEMS // args.num_elem_word
     WORD_SIZE_BITS = args.num_elem_word * args.elem_width  # Set global word size in bits
 
     ELEM_WIDTH = args.elem_width
     WORD_WIDTH = args.num_elem_word * args.elem_width
-    NUM_ELEM_WORD = args.num_elem_word
     READ_BASE_ADDR = args.read_base_addr
-    READ_D0_LENGTH = args.read_d0_length
-    READ_D1_LENGTH = args.read_d1_length
     WRITE_BASE_ADDR = args.write_base_addr
     TRANSP_MODE = args.transp_mode
     MATRIX_SIZE_N = args.matrix_size_n
     MATRIX_SIZE_M = args.matrix_size_m
+    TOT_LENGTH = (args.matrix_size_m * args.matrix_size_n) // BANDWIDTH_ELEMS
 
     OUTPUT_DIR = args.output_dir
 
@@ -172,16 +210,17 @@ def main():
     # if ((MATRIX_SIZE_N * ELEM_WIDTH) < BANDWIDTH_ALIGNED):
     #     raise ValueError("[GM] Matrix width (N) in bits must be at least as large as BANDWIDTH_ALIGNED.")
     # read_tot_length must not exceed 12-bit register capacity (4096)
-    # BANDWIDTH_ALIGNED must be a power of 2
-    if ((BANDWIDTH_ALIGNED & (BANDWIDTH_ALIGNED - 1)) != 0) or (BANDWIDTH_ALIGNED < WORD_SIZE_BITS):
-        raise ValueError(f"[GM] BANDWIDTH_ALIGNED ({BANDWIDTH_ALIGNED}) must be a power of 2 and greater than the WORD_SIZE ({WORD_SIZE_BITS}).")
 
-    if ((args.read_tot_length >= 4096) & (args.datamover_mode != 0)):
-        raise ValueError("[GM] read_tot_length (MxN / BW_ELEM) must be less than 4096 in transpose and CIM modes (12-bit register limit).")
+    # # BANDWIDTH_ALIGNED must be a power of 2
+    # if ((BANDWIDTH_ALIGNED & (BANDWIDTH_ALIGNED - 1)) != 0) or (BANDWIDTH_ALIGNED < WORD_SIZE_BITS):
+    #     raise ValueError(f"[GM] BANDWIDTH_ALIGNED ({BANDWIDTH_ALIGNED}) must be a power of 2 and greater than the WORD_SIZE ({WORD_SIZE_BITS}).")
+
+    if ((TOT_LENGTH >= 4096) & (args.datamover_mode != 0)):
+        raise ValueError("[GM] TOT_LENGTH (MxN / BW_ELEM) must be less than 4096 in transpose and CIM modes (12-bit register limit).")
 
 
     if(args.datamover_mode == 1): # transpose mode
-        # transp_mode must be valid (1=1elem, 2=2elem, 4=4elem) ToDo(cdurrer): update with datamover_mode etc
+        # transp_mode must be valid (1=1elem, 2=2elem, 4=4elem)
         if args.transp_mode not in [1, 2, 4]:
             raise ValueError("[GM] transp_mode must be 1 (1 elem), 2 (2 elem), or 4 (4 elem).")
         if (MATRIX_SIZE_N % args.transp_mode) != 0:
@@ -237,9 +276,9 @@ def main():
     else:
         output_hex_words = matrix_to_hex_words(output_matrix, ELEM_WIDTH, WORD_WIDTH)
 
-    print(f"\nOutput Matrix as Hex Words:")
-    for i, word in enumerate(output_hex_words):
-        print(f"Word {i}: {word}")
+    # print(f"\nOutput Matrix as Hex Words:")
+    # for i, word in enumerate(output_hex_words):
+    #     print(f"Word {i}: {word}")
 
     # Write back output matrix to memory at WRITE_BASE_ADDR
     for i, word in enumerate(output_hex_words):
@@ -248,6 +287,9 @@ def main():
         # print(f"Writing word {word} to memory address [Word-address] {WRITE_BASE_ADDR + i}")
 
     write_file(OUTPUT_DIR, "updated_memory.txt", memory)
+
+    # Write data header file for C testing
+    write_data_header_file(OUTPUT_DIR, input_matrix, output_matrix)
 
 if __name__ == "__main__":
     main()
