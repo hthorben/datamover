@@ -319,7 +319,7 @@ clean-stimuli:
 	rm -rf $(STIMULI_DIR)
 
 stimuli: clean-stimuli
-	python -m verif.python.generate_stimuli_test \
+	python -m verif.python.generate_stimuli \
 	--mem_size $(STIM_MEM_SIZE) \
 	--read_base_addr $(STIM_READ_BASE_ADDR) \
 	--write_base_addr $(STIM_WRITE_BASE_ADDR) \
