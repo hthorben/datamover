@@ -103,8 +103,8 @@ def write_file(output_dir, filename, content):
     with open(filepath, "w") as file:
         file.write("\n".join(content) + "\n")
 
-def write_data_header_file(output_dir, input_matrix, output_matrix):
-    """Write input and output matrices to a C header file."""
+def write_data_header_file(output_dir, input_matrix, output_matrix, config_params):
+    """Write input and output matrices to a C header file with configuration parameters."""
     os.makedirs(output_dir, exist_ok=True)  # Ensure directory exists
     filepath = os.path.join(output_dir, "data.h")
     size_m = len(input_matrix)
@@ -118,16 +118,27 @@ def write_data_header_file(output_dir, input_matrix, output_matrix):
         "",
         "#include <stdint.h>",
         "",
-        f"#define SIZE_M {size_m}",
-        f"#define SIZE_N {size_n}",
+        "// Configuration Parameters",
+        f"#define BANDWIDTH {config_params['bandwidth']}",
+        f"#define WORD_WIDTH {config_params['word_width']}",
+        f"#define ELEM_WIDTH {config_params['elem_width']}",
+        f"#define MEMORY_SIZE {config_params['memory_size']}",
+        f"#define MISALIGNED_ACCESSES {config_params['misaligned_accesses']}",
+        f"#define DATAMOVER_MODE {config_params['datamover_mode']}",
+        f"#define TRANSP_MODE {config_params['transp_mode']}",
+        f"#define CIM_MODE {config_params['cim_mode']}",
+        f"#define CIM_INNER_DIM {config_params['cim_inner_dim']}",
+        f"#define CIM_OUTER_DIM {config_params['cim_outer_dim']}",
+        f"#define SIZE_M {config_params['matrix_size_m']}",
+        f"#define SIZE_N {config_params['matrix_size_n']}",
         "",
-        f"uint8_t golden_in [SIZE_M*SIZE_N] = {{",
+        "uint8_t golden_in [SIZE_M*SIZE_N] = {",
     ]
     data_h_string.extend(data_header_format(input_flat))
     data_h_string.extend([
         "};",
         "",
-        f"uint8_t golden_out [SIZE_M*SIZE_N] = {{",
+        "uint8_t golden_out [SIZE_M*SIZE_N] = {",
     ])
     data_h_string.extend(data_header_format(output_flat))
     data_h_string.extend([
@@ -289,7 +300,21 @@ def main():
     write_file(OUTPUT_DIR, "updated_memory.txt", memory)
 
     # Write data header file for C testing
-    write_data_header_file(OUTPUT_DIR, input_matrix, output_matrix)
+    config_params = {
+        'bandwidth': args.bandwidth_bits,
+        'word_width': WORD_WIDTH,
+        'elem_width': args.elem_width,
+        'memory_size': args.mem_size,
+        'misaligned_accesses': args.misaligned_accesses,
+        'datamover_mode': args.datamover_mode,
+        'transp_mode': args.transp_mode,
+        'cim_mode': args.cim_mode,
+        'cim_inner_dim': args.cim_inner_dim,
+        'cim_outer_dim': args.cim_outer_dim,
+        'matrix_size_m': args.matrix_size_m,
+        'matrix_size_n': args.matrix_size_n
+    }
+    write_data_header_file(OUTPUT_DIR, input_matrix, output_matrix, config_params)
 
 if __name__ == "__main__":
     main()
