@@ -318,7 +318,7 @@ sim: stimuli sim-script validate-config
 clean-stimuli:
 	rm -rf $(STIMULI_DIR)
 
-stimuli: clean-stimuli
+stimuli: clean-stimuli validate-config
 	python -m verif.python.generate_stimuli \
 	--mem_size $(STIM_MEM_SIZE) \
 	--read_base_addr $(STIM_READ_BASE_ADDR) \

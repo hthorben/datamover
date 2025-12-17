@@ -3,7 +3,7 @@ import argparse
 import os
 import math
 
-RANDOM_STIMULI = True  # If False, counting stimuli are generated in a counting fashion
+RANDOM_STIMULI = False  # If False, counting stimuli are generated in a counting fashion
 WORD_ALIGNED = False     # If True, matrices are aligned to word boundaries by zero-padding
 
 # ToDo(cdurrer): small matrices (N < BW) not working
@@ -161,14 +161,33 @@ def transpose(matrix, size_n, size_m, transp_mode):
 def cim_layout(matrix, size_n, size_m, cim_mode, cim_inner_dim, cim_outer_dim):
     if cim_mode == 0:   # row-major -> A-Layout
         row_tile_size = cim_inner_dim
+        initial_size_m = size_m
+        initial_size_n = size_n
     elif cim_mode == 1:               # row-major -> B-Layout
         row_tile_size = cim_outer_dim
+        initial_size_m = size_m
+        initial_size_n = size_n
+    elif cim_mode == 2:    # A-Layout -> row-major
+        row_tile_size = cim_inner_dim
+        initial_size_m = size_n // row_tile_size
+        initial_size_n = size_m * row_tile_size
+    elif cim_mode == 3:    # B-Layout -> row-major
+        row_tile_size = cim_outer_dim
+        initial_size_m = size_n // row_tile_size
+        initial_size_n = size_m * row_tile_size
     else:
-        raise ValueError("[GM] cim_mode must be 0 (A-Layout) or 1 (B-Layout).")
-    cim_matrix = [[0 for _ in range(size_m * row_tile_size)] for _ in range(size_n // row_tile_size)]
-    for d2 in range(size_n // row_tile_size):
-        for d1 in range(size_m):
+        raise ValueError("[GM] cim_mode must be 0 (A-Layout), 1 (B-Layout), 2 (A-Layout -> row-major), or 3 (B-Layout -> row-major).")
+
+    print(f"initial_size_m: {initial_size_m}, initial_size_n: {initial_size_n}, row_tile_size: {row_tile_size}")
+    cim_matrix = [[0 for _ in range(initial_size_m * row_tile_size)] for _ in range(initial_size_n // row_tile_size)]
+    for d2 in range(initial_size_n // row_tile_size):
+        for d1 in range(initial_size_m):
             cim_matrix[d2][(d1*row_tile_size):(d1*row_tile_size+row_tile_size)] = matrix[d1][d2*(row_tile_size):(d2*row_tile_size+row_tile_size)]
+
+    # Reshape back to original dimensions for output
+
+    print(f"CIM Matrix Size: {len(cim_matrix)} x {len(cim_matrix[0])}")
+
     return cim_matrix
 
 def main():
@@ -272,6 +291,46 @@ def main():
         output_matrix = transpose(input_matrix, MATRIX_SIZE_N, MATRIX_SIZE_M, TRANSP_MODE)
     elif args.datamover_mode == 2: # CIM mode
         output_matrix = cim_layout(input_matrix, MATRIX_SIZE_N, MATRIX_SIZE_M, args.cim_mode, args.cim_inner_dim, args.cim_outer_dim)
+    # elif args.datamover_mode == 2: # TEST CIM mode (TWICE: should be identical to input)
+        # intermediate_matrix = cim_layout(input_matrix, MATRIX_SIZE_N, MATRIX_SIZE_M, args.cim_mode, args.cim_inner_dim, args.cim_outer_dim)
+        # intermediate_size_m = len(intermediate_matrix)
+        # intermediate_size_n = len(intermediate_matrix[0])
+        # # Print intermediate matrix
+        # print("\nIntermediate Matrix:")
+        # for i, row in enumerate(intermediate_matrix):
+        #     print(f"Row {i}: {[format(elem, 'X') for elem in row]}")
+        # print("\n")
+        # output_matrix = cim_layout(intermediate_matrix, intermediate_size_n, intermediate_size_m, args.cim_mode, args.cim_inner_dim, args.cim_outer_dim)
+    elif args.datamover_mode == 3: # CIM layout transpose mode (INPUT SIZES EXPECTED IN ORIGINAL (ROW-MAJOR) LAYOUT FORM!)
+        print("TRANSP_MODE = ", TRANSP_MODE)
+        converted_size_m = MATRIX_SIZE_N // args.cim_inner_dim
+        converted_size_n = MATRIX_SIZE_M * args.cim_inner_dim
+        # Reshape input_matrix to converted_size_m x converted_size_n
+        input_flat = [elem for row in input_matrix for elem in row]
+        reshaped_matrix = [
+            [input_flat[i * converted_size_n + j] for j in range(converted_size_n)]
+            for i in range(converted_size_m)]
+        print("\nReshaped Matrix:")
+        for i, row in enumerate(reshaped_matrix):
+            print(f"Row {i}: {[format(elem, 'X') for elem in row]}")
+        print("\n")
+
+        intermediate1_matrix = cim_layout(reshaped_matrix, converted_size_n, converted_size_m, args.cim_mode, args.cim_inner_dim, args.cim_outer_dim)
+        intermediate1_size_m = len(intermediate1_matrix)
+        intermediate1_size_n = len(intermediate1_matrix[0])
+
+        print("\nIntermediate1 Matrix (CIM layout -> row-major):")
+        for i, row in enumerate(intermediate1_matrix):
+            print(f"Row {i}: {[format(elem, 'X') for elem in row]}")
+        print("\n")
+        intermediate2_matrix = transpose(intermediate1_matrix, intermediate1_size_n, intermediate1_size_m, TRANSP_MODE)
+        intermediate2_size_m = len(intermediate2_matrix)
+        intermediate2_size_n = len(intermediate2_matrix[0])
+        print("\nIntermediate2 Matrix (row major transpose):")
+        for i, row in enumerate(intermediate2_matrix):
+            print(f"Row {i}: {[format(elem, 'X') for elem in row]}")
+        print("\n")
+        output_matrix = cim_layout(intermediate2_matrix, intermediate2_size_n, intermediate2_size_m, args.cim_mode, args.cim_inner_dim, args.cim_outer_dim)
     else:
         raise ValueError("[GM] datamover_mode must be 0 (copy), 1 (transpose), or 2 (CIM).")
 
@@ -280,6 +339,10 @@ def main():
     for i, row in enumerate(output_matrix):
         print(f"Row {i}: {[format(elem, 'X') for elem in row]}")
     print("\n")
+
+    # Compare input and output matrix: equality check
+    if (output_matrix == input_matrix):
+        print("Output matrix matches input matrix.")
 
     # # Convert output matrix back to words
     if (WORD_ALIGNED):
