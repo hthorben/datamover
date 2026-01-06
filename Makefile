@@ -54,8 +54,8 @@ TESTBENCH_DEFINES += -DSTIM_MEM_SIZE=${STIM_MEM_SIZE}
 TESTBENCH_DEFINES += -DSTIM_TRANSP_MODE=${STIM_TRANSP_MODE}
 TESTBENCH_DEFINES += -DSTIM_TRANSP_LEN=${STIM_TRANSP_LEN}
 
-TESTBENCH_DEFINES += -DSTIM_MATRIX_SIZE_M=${STIM_MATRIX_SIZE_M}
-TESTBENCH_DEFINES += -DSTIM_MATRIX_SIZE_N=${STIM_MATRIX_SIZE_N}
+TESTBENCH_DEFINES += -DSTIM_MATRIX_DIM_M=${STIM_MATRIX_DIM_M}
+TESTBENCH_DEFINES += -DSTIM_MATRIX_DIM_N=${STIM_MATRIX_DIM_N}
 
 TESTBENCH_DEFINES += -DBANDWIDTH=${BANDWIDTH}
 TESTBENCH_DEFINES += -DNUM_ELEM_WORD=${NUM_ELEM_WORD}
@@ -91,7 +91,7 @@ help:
 	@echo "Usage examples:"
 	@echo "  make sim CONFIG_PRESET=small-matrix"
 	@echo "  make sim CONFIG_PRESET=transpose-test TRANSP_MODE=2"
-	@echo "  make sim MATRIX_SIZE_M=64 MATRIX_SIZE_N=32"
+	@echo "  make sim MATRIX_DIM_M=64 MATRIX_DIM_N=32"
 	@echo ""
 	@echo "Test targets:"
 	@echo "  make test-all-presets              : Test all presets (detailed reporting)"
@@ -299,8 +299,8 @@ validate-config:
 		--cim_mode $(CIM_MODE) \
 		--cim_inner_dim $(CIM_INNER_DIM) \
 		--cim_outer_dim $(CIM_OUTER_DIM) \
-		--matrix_size_m $(MATRIX_SIZE_M) \
-		--matrix_size_n $(MATRIX_SIZE_N)
+		--matrix_dim_m $(MATRIX_DIM_M) \
+		--matrix_dim_n $(MATRIX_DIM_N)
 
 clean-sim:
 	rm -rf $(SIM_PATH)/work
@@ -335,8 +335,8 @@ stimuli: clean-stimuli validate-config
 	--cim_mode $(CIM_MODE) \
 	--cim_inner_dim $(CIM_INNER_DIM) \
 	--cim_outer_dim $(CIM_OUTER_DIM) \
-	--matrix_size_m $(MATRIX_SIZE_M) \
-	--matrix_size_n $(MATRIX_SIZE_N) \
+	--matrix_dim_m $(MATRIX_DIM_M) \
+	--matrix_dim_n $(MATRIX_DIM_N) \
 	--output_dir "verif/python/generated"
 
 # Bender

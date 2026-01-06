@@ -150,8 +150,8 @@ def write_data_header_file(output_dir, input_matrix, output_matrix, config_param
         f"#define CIM_MODE {config_params['cim_mode']}",
         f"#define CIM_INNER_DIM {config_params['cim_inner_dim']}",
         f"#define CIM_OUTER_DIM {config_params['cim_outer_dim']}",
-        f"#define SIZE_M {config_params['matrix_size_m']}",
-        f"#define SIZE_N {config_params['matrix_size_n']}",
+        f"#define SIZE_M {config_params['matrix_dim_m']}",
+        f"#define SIZE_N {config_params['matrix_dim_n']}",
         "",
         "uint8_t golden_in [SIZE_M*SIZE_N] = {",
     ]
@@ -226,8 +226,8 @@ def main():
     parser.add_argument("--cim_mode", type=int, default=0, help="CIM mode (0=normal, 1=CIM)")
     parser.add_argument("--cim_inner_dim", type=int, default=4, help="CIM inner dimension")
     parser.add_argument("--cim_outer_dim", type=int, default=4, help="CIM outer dimension")
-    parser.add_argument("--matrix_size_m", type=int, default=64, help="Matrix height in elements")
-    parser.add_argument("--matrix_size_n", type=int, default=64, help="Matrix width in elements")
+    parser.add_argument("--matrix_dim_m", type=int, default=64, help="Matrix height in elements")
+    parser.add_argument("--matrix_dim_n", type=int, default=64, help="Matrix width in elements")
     parser.add_argument("--output_dir", type=str, default="output", help="Directory for storing output files")
 
     args = parser.parse_args()
@@ -242,15 +242,15 @@ def main():
     READ_BASE_ADDR = args.read_base_addr
     WRITE_BASE_ADDR = args.write_base_addr
     TRANSP_MODE = args.transp_mode
-    MATRIX_SIZE_N = args.matrix_size_n
-    MATRIX_SIZE_M = args.matrix_size_m
-    TOT_LENGTH = (args.matrix_size_m * args.matrix_size_n) // BANDWIDTH_ELEMS
+    MATRIX_DIM_N = args.matrix_dim_n
+    MATRIX_DIM_M = args.matrix_dim_m
+    TOT_LENGTH = (args.matrix_dim_m * args.matrix_dim_n) // BANDWIDTH_ELEMS
 
     OUTPUT_DIR = args.output_dir
 
-    if MEMORY_SIZE < ((MATRIX_SIZE_N * MATRIX_SIZE_M * ELEM_WIDTH // WORD_WIDTH) * 2):
+    if MEMORY_SIZE < ((MATRIX_DIM_N * MATRIX_DIM_M * ELEM_WIDTH // WORD_WIDTH) * 2):
         raise ValueError(f"MEMORY_SIZE ({MEMORY_SIZE}) is too small for the given matrix size "
-                    f"({MATRIX_SIZE_M}x{MATRIX_SIZE_N}) and element width ({ELEM_WIDTH})")
+                    f"({MATRIX_DIM_M}x{MATRIX_DIM_N}) and element width ({ELEM_WIDTH})")
     # num_elem_word must be power of two and greater than zero
     if args.num_elem_word & (args.num_elem_word - 1) != 0 or args.num_elem_word <= 0:
         raise ValueError("[GM] num_elem_word must be a power of two and greater than zero.")
@@ -258,7 +258,7 @@ def main():
     if BANDWIDTH_ALIGNED % WORD_SIZE_BITS != 0:
         raise ValueError("[GM] BANDWIDTH_ALIGNED must be a multiple of the word size (num_elem_word * elem_width).")
     # # bandwidth width must be a multiple of word size
-    # if ((MATRIX_SIZE_N * ELEM_WIDTH) < BANDWIDTH_ALIGNED):
+    # if ((MATRIX_DIM_N * ELEM_WIDTH) < BANDWIDTH_ALIGNED):
     #     raise ValueError("[GM] Matrix width (N) in bits must be at least as large as BANDWIDTH_ALIGNED.")
     # read_tot_length must not exceed 12-bit register capacity (4096)
 
@@ -274,8 +274,8 @@ def main():
         # transp_mode must be valid (1=1elem, 2=2elem, 4=4elem)
         if args.transp_mode not in [1, 2, 4]:
             raise ValueError("[GM] transp_mode must be 1 (1 elem), 2 (2 elem), or 4 (4 elem).")
-        if (MATRIX_SIZE_N % args.transp_mode) != 0:
-            raise ValueError(f"[GM] Matrix width N ({MATRIX_SIZE_N}) must be a multiple of transp_mode ({args.transp_mode}).")
+        if (MATRIX_DIM_N % args.transp_mode) != 0:
+            raise ValueError(f"[GM] Matrix width N ({MATRIX_DIM_N}) must be a multiple of transp_mode ({args.transp_mode}).")
 
     print(f"Memory Size: {MEMORY_SIZE} entries")
     print(f"Word Size: {WORD_SIZE_BITS} bits")
@@ -292,11 +292,11 @@ def main():
     memory_flat = convert_memory_to_vector(memory, ELEM_WIDTH, WORD_WIDTH)
 
     # Extract matrix (read dimensions) from memory
-    input_matrix = [[0 for _ in range(MATRIX_SIZE_N)] for _ in range(MATRIX_SIZE_M)]
-    for d1 in range(MATRIX_SIZE_M):
+    input_matrix = [[0 for _ in range(MATRIX_DIM_N)] for _ in range(MATRIX_DIM_M)]
+    for d1 in range(MATRIX_DIM_M):
         row = []
-        for d0 in range(MATRIX_SIZE_N):
-            input_matrix[d1][d0] = memory_flat[(READ_BASE_ADDR + d1 * MATRIX_SIZE_N + d0)]
+        for d0 in range(MATRIX_DIM_N):
+            input_matrix[d1][d0] = memory_flat[(READ_BASE_ADDR + d1 * MATRIX_DIM_N + d0)]
 
     # Print input matrix
     print("Input Matrix:")
@@ -309,11 +309,11 @@ def main():
     if args.datamover_mode == 0: # Copy mode
         output_matrix = input_matrix
     elif args.datamover_mode == 1: # Transpose mode
-        output_matrix = transpose(input_matrix, MATRIX_SIZE_N, MATRIX_SIZE_M, TRANSP_MODE)
+        output_matrix = transpose(input_matrix, MATRIX_DIM_N, MATRIX_DIM_M, TRANSP_MODE)
     elif args.datamover_mode == 2: # CIM mode
-        output_matrix = cim_layout(input_matrix, MATRIX_SIZE_N, MATRIX_SIZE_M, args.cim_mode, args.cim_inner_dim, args.cim_outer_dim)
+        output_matrix = cim_layout(input_matrix, MATRIX_DIM_N, MATRIX_DIM_M, args.cim_mode, args.cim_inner_dim, args.cim_outer_dim)
     # elif args.datamover_mode == 2: # TEST CIM mode (TWICE: should be identical to input)
-        # intermediate_matrix = cim_layout(input_matrix, MATRIX_SIZE_N, MATRIX_SIZE_M, args.cim_mode, args.cim_inner_dim, args.cim_outer_dim)
+        # intermediate_matrix = cim_layout(input_matrix, MATRIX_DIM_N, MATRIX_DIM_M, args.cim_mode, args.cim_inner_dim, args.cim_outer_dim)
         # intermediate_size_m = len(intermediate_matrix)
         # intermediate_size_n = len(intermediate_matrix[0])
         # # Print intermediate matrix
@@ -324,8 +324,8 @@ def main():
         # output_matrix = cim_layout(intermediate_matrix, intermediate_size_n, intermediate_size_m, args.cim_mode, args.cim_inner_dim, args.cim_outer_dim)
     elif args.datamover_mode == 3: # CIM layout transpose mode (INPUT SIZES EXPECTED IN ORIGINAL (ROW-MAJOR) LAYOUT FORM!)
         print("TRANSP_MODE = ", TRANSP_MODE)
-        converted_size_m = MATRIX_SIZE_N // args.cim_inner_dim
-        converted_size_n = MATRIX_SIZE_M * args.cim_inner_dim
+        converted_size_m = MATRIX_DIM_N // args.cim_inner_dim
+        converted_size_n = MATRIX_DIM_M * args.cim_inner_dim
         # Reshape input_matrix to converted_size_m x converted_size_n
         input_flat = [elem for row in input_matrix for elem in row]
         reshaped_matrix = [
@@ -385,8 +385,8 @@ def main():
         'cim_mode': args.cim_mode,
         'cim_inner_dim': args.cim_inner_dim,
         'cim_outer_dim': args.cim_outer_dim,
-        'matrix_size_m': args.matrix_size_m,
-        'matrix_size_n': args.matrix_size_n
+        'matrix_dim_m': args.matrix_dim_m,
+        'matrix_dim_n': args.matrix_dim_n
     }
     write_data_header_file(OUTPUT_DIR, input_matrix, output_matrix, config_params)
 

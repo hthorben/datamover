@@ -13,7 +13,7 @@
 #######################
 
 # Hardware configuration (can be overridden by presets or command line)
-BANDWIDTH ?= 576   		# in bits, multiple of WORD_WIDTH (512)
+BANDWIDTH ?= 512   		# in bits, multiple of WORD_WIDTH (512)
 WORD_WIDTH ?= 64  		# in bits, multiple of ELEM_WIDTH (64)
 ELEM_WIDTH ?= 8   		# in bits (8)
 MEMORY_SIZE ?= 65536  	# in words
@@ -26,17 +26,17 @@ CIM_INNER_DIM ?= 64    	# Inner dimension of the CIM accelerator (in elements): 
 CIM_OUTER_DIM ?= 64    	# Outer dimension of the CIM accelerator (in elements): 8x #CIM macros
 
 # Input matrix dimensions (in elements)
-MATRIX_SIZE_M ?= 511   	# Matrix height in elements
-MATRIX_SIZE_N ?= 511 		# Matrix width in elements
+MATRIX_DIM_M ?= 7   	# Matrix height in elements
+MATRIX_DIM_N ?= 7 		# Matrix width in elements
 
-WRITE_BASE_ADDR = $(shell echo $$(($(MATRIX_SIZE_M) * $(MATRIX_SIZE_N))))			# Element-addressed
+WRITE_BASE_ADDR = $(shell echo $$(($(MATRIX_DIM_M) * $(MATRIX_DIM_N))))			# Element-addressed
 
 # Derived constants from basic parameters
 BANDWIDTH_REDUCTION := $(shell echo $$(($(MISALIGNED_ACCESSES) * $(WORD_WIDTH))))	# in bits
 BANDWIDTH_ALIGNED := $(shell echo $$(($(BANDWIDTH) - $(BANDWIDTH_REDUCTION))))  	# in bytes
 BANDWIDTH_ELEMS := $(shell echo $$(($(BANDWIDTH_ALIGNED) / $(ELEM_WIDTH))))  	# Number of elements per bandwidth
 NUM_ELEM_WORD := $(shell echo $$(($(WORD_WIDTH) / $(ELEM_WIDTH))))  	# Number of elements per word
-MATRIX_SIZE_TOT := $(shell echo $$(($(MATRIX_SIZE_M) * $(MATRIX_SIZE_N)))) # Total number of elements in the matrix
+MATRIX_SIZE_TOT := $(shell echo $$(($(MATRIX_DIM_M) * $(MATRIX_DIM_N)))) # Total number of elements in the matrix
 MATRIX_MISALIGNED := $(shell echo $$(($(MATRIX_SIZE_TOT) % $(BANDWIDTH_ELEMS)))) # 1 if matrix size is not multiple of bandwidth elements
 ifeq "$(strip $(MATRIX_MISALIGNED))" "0"	# Matrix size aligned
   TOTAL_ACCESSES := $(shell echo $$(($(MATRIX_SIZE_TOT) / $(BANDWIDTH_ELEMS)))) # Total number of memory accesses (words) for the matrix (floor division)
@@ -49,7 +49,7 @@ endif
 ifeq "$(strip $(DATAMOVER_MODE))" "0"	# Copy mode
 $(info Copy mode enabled)
 STIM_READ_BASE_ADDR ?= 0																# Element-addressed
-STIM_READ_D0_LENGTH ?= $(TOTAL_ACCESSES) # [Nof accesses with bandwidth BW per D0-transfer ("row")] ToDo(cdurrer): not working for misaligned matrices
+STIM_READ_D0_LENGTH ?= $(TOTAL_ACCESSES)                # [Nof accesses with bandwidth BW per D0-transfer ("row")] ToDo(cdurrer): not working for misaligned matrices
 STIM_READ_D0_STRIDE ?= $(BANDWIDTH_ELEMS) 							# [Elements]
 STIM_READ_D1_LENGTH ?= 0 		                            # Not used in copy mode
 STIM_READ_D1_STRIDE ?= 0											          # Not used in copy mode
@@ -60,8 +60,8 @@ STIM_READ_TOT_LENGTH ?= $(STIM_READ_D0_LENGTH)          # [Total memory accesses
 STIM_MEM_SIZE ?= $(MEMORY_SIZE)  												# [Words]
 STIM_TRANSP_MODE ?= 0
 STIM_TRANSP_LEN  ?= 0
-STIM_MATRIX_SIZE_M ?= $(MATRIX_SIZE_M)
-STIM_MATRIX_SIZE_N ?= $(MATRIX_SIZE_N)
+STIM_MATRIX_DIM_M ?= $(MATRIX_DIM_M)
+STIM_MATRIX_DIM_N ?= $(MATRIX_DIM_N)
 
 STIM_WRITE_BASE_ADDR ?= $(WRITE_BASE_ADDR)
 STIM_WRITE_D0_LENGTH ?= $(STIM_READ_D0_LENGTH)
@@ -78,9 +78,9 @@ ifneq ($(filter 1 2 4,$(strip $(TRANSP_MODE))), $(strip $(TRANSP_MODE)))
 endif
 
 STIM_READ_BASE_ADDR ?= 0																# Element-addressed
-STIM_READ_D0_LENGTH ?= $(MATRIX_SIZE_M) 												# [Nof accesses with bandwidth BW per D0-transfer ("row")]
-STIM_READ_D0_STRIDE ?= $(MATRIX_SIZE_N) 												# [Elements]
-STIM_READ_D1_LENGTH ?= $(shell echo $$(($(MATRIX_SIZE_N) / $(BANDWIDTH_ELEMS)))) 		# [Number of full D0-transfers ("rows")]
+STIM_READ_D0_LENGTH ?= $(MATRIX_DIM_M) 												# [Nof accesses with bandwidth BW per D0-transfer ("row")]
+STIM_READ_D0_STRIDE ?= $(MATRIX_DIM_N) 												# [Elements]
+STIM_READ_D1_LENGTH ?= $(shell echo $$(($(MATRIX_DIM_N) / $(BANDWIDTH_ELEMS)))) 		# [Number of full D0-transfers ("rows")]
 STIM_READ_D1_STRIDE ?= $(BANDWIDTH_ELEMS) 												# [Elements] -> manually compute "next row" stride
 STIM_READ_D2_LENGTH ?= 0																# Not used in transpose mode
 STIM_READ_D2_STRIDE ?= 0																# Not used in transpose mode
@@ -89,15 +89,15 @@ STIM_READ_TOT_LENGTH ?= $(shell echo $$(($(STIM_READ_D0_LENGTH) * $(STIM_READ_D1
 STIM_MEM_SIZE ?= $(MEMORY_SIZE)  														# [Words]
 STIM_TRANSP_MODE ?= $(TRANSP_MODE)       												# 1 = 1 elem, 2 = 2 elem, 4 = 4 elem, other values: not accepted
 STIM_TRANSP_LEN  ?= 0  																	# If 0: BANDWIDTH_ALIGNED / ELEM_WIDTH
-STIM_MATRIX_SIZE_M ?= $(MATRIX_SIZE_M)
-STIM_MATRIX_SIZE_N ?= $(MATRIX_SIZE_N)
+STIM_MATRIX_DIM_M ?= $(MATRIX_DIM_M)
+STIM_MATRIX_DIM_N ?= $(MATRIX_DIM_N)
 
 STIM_WRITE_BASE_ADDR ?= $(WRITE_BASE_ADDR)												# Element-addressed
 STIM_WRITE_D0_LENGTH ?= $(shell echo $$(($(BANDWIDTH_ELEMS) / $(TRANSP_MODE))))			# Transpose tile width corresponds to bandwidth
-STIM_WRITE_D0_STRIDE ?= $(shell echo $$(($(MATRIX_SIZE_M) * $(TRANSP_MODE)))) 			# Transpose: Input matrix height corresponds to output matrix width
+STIM_WRITE_D0_STRIDE ?= $(shell echo $$(($(MATRIX_DIM_M) * $(TRANSP_MODE)))) 			# Transpose: Input matrix height corresponds to output matrix width
 STIM_WRITE_D1_LENGTH ?= $(shell echo $$(($(STIM_WRITE_D0_STRIDE) / $(BANDWIDTH_ELEMS))))# Transpose: Input matrix height corresponds to output matrix width
 STIM_WRITE_D1_STRIDE ?= $(BANDWIDTH_ELEMS)												# Transpose tile height corresponds to bandwidth
-STIM_WRITE_D2_STRIDE ?= $(shell echo $$(($(MATRIX_SIZE_M) * $(BANDWIDTH_ELEMS))))		# D2 length is controlled by total length
+STIM_WRITE_D2_STRIDE ?= $(shell echo $$(($(MATRIX_DIM_M) * $(BANDWIDTH_ELEMS))))		# D2 length is controlled by total length
 STIM_WRITE_TOT_LENGTH ?= $(STIM_READ_TOT_LENGTH)										# Same total length as read
 
 else ifeq "$(strip $(DATAMOVER_MODE))" "2"	# CIM data layout conversion mode
@@ -108,9 +108,9 @@ endif
 STIM_READ_BASE_ADDR ?= 0																# Element-addressed
 STIM_READ_D0_LENGTH ?= $(shell echo $$(($(CIM_INNER_DIM) / $(BANDWIDTH_ELEMS)))) 		# [Nof accesses with bandwidth BW per D0-transfer ("row")]
 STIM_READ_D0_STRIDE ?= $(BANDWIDTH_ELEMS) 												# [Elements]
-STIM_READ_D1_LENGTH ?= $(MATRIX_SIZE_M)
-STIM_READ_D1_STRIDE ?= $(MATRIX_SIZE_N)
-STIM_READ_D2_LENGTH ?= $(shell echo $$(($(MATRIX_SIZE_N) / $(CIM_INNER_DIM))))      # Redundant (handled by TOT_LEN)
+STIM_READ_D1_LENGTH ?= $(MATRIX_DIM_M)
+STIM_READ_D1_STRIDE ?= $(MATRIX_DIM_N)
+STIM_READ_D2_LENGTH ?= $(shell echo $$(($(MATRIX_DIM_N) / $(CIM_INNER_DIM))))      # Redundant (handled by TOT_LEN)
 STIM_READ_D2_STRIDE ?= $(CIM_INNER_DIM)
 PARTIAL_MULT = $(shell echo $$(($(STIM_READ_D0_LENGTH) * $(STIM_READ_D1_LENGTH))))
 STIM_READ_TOT_LENGTH ?= $(shell echo $$(($(PARTIAL_MULT) * $(STIM_READ_D2_LENGTH))))  	# [Total memory accesses]
@@ -118,13 +118,13 @@ STIM_READ_TOT_LENGTH ?= $(shell echo $$(($(PARTIAL_MULT) * $(STIM_READ_D2_LENGTH
 STIM_MEM_SIZE ?= $(MEMORY_SIZE)  														# [Words]
 STIM_TRANSP_MODE ?= 0
 STIM_TRANSP_LEN  ?= 0
-STIM_MATRIX_SIZE_M ?= $(MATRIX_SIZE_M)
-STIM_MATRIX_SIZE_N ?= $(MATRIX_SIZE_N)
+STIM_MATRIX_DIM_M ?= $(MATRIX_DIM_M)
+STIM_MATRIX_DIM_N ?= $(MATRIX_DIM_N)
 
 STIM_WRITE_BASE_ADDR ?= $(WRITE_BASE_ADDR)												# Element-addressed
-STIM_WRITE_D0_LENGTH ?= $(shell echo $$(($(STIM_READ_D0_LENGTH) * $(MATRIX_SIZE_M))))
+STIM_WRITE_D0_LENGTH ?= $(shell echo $$(($(STIM_READ_D0_LENGTH) * $(MATRIX_DIM_M))))
 STIM_WRITE_D0_STRIDE ?= $(BANDWIDTH_ELEMS)
-STIM_WRITE_D1_LENGTH ?= $(shell echo $$(($(MATRIX_SIZE_N) / $(CIM_INNER_DIM))))
+STIM_WRITE_D1_LENGTH ?= $(shell echo $$(($(MATRIX_DIM_N) / $(CIM_INNER_DIM))))
 STIM_WRITE_D1_STRIDE ?= $(shell echo $$(($(STIM_WRITE_D0_LENGTH) * $(BANDWIDTH_ELEMS))))
 STIM_WRITE_D2_STRIDE ?= 0
 STIM_WRITE_TOT_LENGTH ?= $(STIM_READ_TOT_LENGTH)										# Same total length as read
@@ -139,19 +139,19 @@ ifneq ($(filter 1 2 4,$(strip $(TRANSP_MODE))), $(strip $(TRANSP_MODE)))
 endif
 
 STIM_READ_BASE_ADDR ?= 0																# Element-addressed
-STIM_READ_D0_LENGTH ?= $(MATRIX_SIZE_M)
+STIM_READ_D0_LENGTH ?= $(MATRIX_DIM_M)
 STIM_READ_D0_STRIDE ?= $(CIM_INNER_DIM)
 STIM_READ_D1_LENGTH ?= $(shell echo $$(($(CIM_INNER_DIM) / $(BANDWIDTH_ELEMS))))
 STIM_READ_D1_STRIDE ?= $(BANDWIDTH_ELEMS)
 STIM_READ_D2_LENGTH ?= 0																# Not used (controlled by TOT_LEN)
-STIM_READ_D2_STRIDE ?= $(shell echo $$(($(MATRIX_SIZE_M) * $(CIM_INNER_DIM))))
+STIM_READ_D2_STRIDE ?= $(shell echo $$(($(MATRIX_DIM_M) * $(CIM_INNER_DIM))))
 STIM_READ_TOT_LENGTH ?= $(shell echo $$(($(MATRIX_SIZE_TOT) / $(BANDWIDTH_ELEMS))))
 
 STIM_MEM_SIZE ?= $(MEMORY_SIZE)  														# [Words]
 STIM_TRANSP_MODE ?= $(TRANSP_MODE)														# transp_mode
 STIM_TRANSP_LEN  ?= 0
-STIM_MATRIX_SIZE_M ?= $(MATRIX_SIZE_M)
-STIM_MATRIX_SIZE_N ?= $(MATRIX_SIZE_N)
+STIM_MATRIX_DIM_M ?= $(MATRIX_DIM_M)
+STIM_MATRIX_DIM_N ?= $(MATRIX_DIM_N)
 
 STIM_WRITE_BASE_ADDR ?= $(WRITE_BASE_ADDR)												# Element-addressed
 STIM_WRITE_D0_LENGTH ?= $(BANDWIDTH_ELEMS)
@@ -183,7 +183,7 @@ $(info   CIM_INNER_DIM: $(CIM_INNER_DIM) elements)
 $(info   CIM_OUTER_DIM: $(CIM_OUTER_DIM) elements)
 $(info )
 $(info Matrix Configuration:)
-$(info   MATRIX_SIZE: $(MATRIX_SIZE_M) x $(MATRIX_SIZE_N))
+$(info   MATRIX_SIZE: $(MATRIX_DIM_M) x $(MATRIX_DIM_N))
 $(info   MEMORY_SIZE: $(MEMORY_SIZE) words)
 $(info )
 $(info Read Configuration:)
