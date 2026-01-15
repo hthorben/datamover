@@ -35,10 +35,8 @@ module datamover_engine
   // local enable & clear
   input  logic                   enable_i,
   input  logic                   clear_i,
-  // FIXME make it ctrl
+  // control registers
   input  ctrl_engine_t           ctrl_i,
-  // input  logic [31:0]            matrix_dim_m_i,
-  // input  logic [31:0]            matrix_dim_n_i,
   // input data stream + handshake
   hwpe_stream_intf_stream.sink   data_in,
   // output data stream + handshake

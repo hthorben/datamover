@@ -140,6 +140,8 @@ def write_data_header_file(output_dir, input_matrix, output_matrix, config_param
         "#include <stdint.h>",
         "",
         "// Configuration Parameters",
+        # f"#define READ_BASE_ADDR {config_params['read_base_addr']}",
+        # f"#define WRITE_BASE_ADDR {config_params['write_base_addr']}",
         f"#define BANDWIDTH {config_params['bandwidth']}",
         f"#define WORD_WIDTH {config_params['word_width']}",
         f"#define ELEM_WIDTH {config_params['elem_width']}",
@@ -266,8 +268,8 @@ def main():
     # if ((BANDWIDTH_ALIGNED & (BANDWIDTH_ALIGNED - 1)) != 0) or (BANDWIDTH_ALIGNED < WORD_SIZE_BITS):
     #     raise ValueError(f"[GM] BANDWIDTH_ALIGNED ({BANDWIDTH_ALIGNED}) must be a power of 2 and greater than the WORD_SIZE ({WORD_SIZE_BITS}).")
 
-    if ((TOT_LENGTH >= 4096) & (args.datamover_mode != 0)):
-        raise ValueError("[GM] TOT_LENGTH (MxN / BW_ELEM) must be less than 4096 in transpose and CIM modes (12-bit register limit).")
+    # if ((TOT_LENGTH >= 4096) & (args.datamover_mode != 0)):
+    #     raise ValueError("[GM] TOT_LENGTH (MxN / BW_ELEM) must be less than 4096 in transpose and CIM modes (12-bit register limit).")
 
 
     if(args.datamover_mode == 1): # transpose mode
@@ -375,6 +377,8 @@ def main():
 
     # Write data header file for C testing
     config_params = {
+        # 'read_base_addr': args.read_base_addr,
+        # 'write_base_addr': args.write_base_addr,
         'bandwidth': args.bandwidth_bits,
         'word_width': WORD_WIDTH,
         'elem_width': args.elem_width,

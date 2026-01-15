@@ -158,6 +158,22 @@ The datamover supports three main operation modes:
 | `MEMORY_SIZE` | Any | Available memory in words |
 | `WORD_WIDTH` | 16,32,64 | Word width in bits (typically 32) |
 
+### Testbench Stimulus Parameters
+
+| Parameter | Description |
+|-----------|-------------|
+| `STIM_READ_BASE_ADDR` / `STIM_WRITE_BASE_ADDR` | Start address for read/write bursts (element-addressed) |
+| `STIM_*_D0_LENGTH` / `STIM_*_D0_STRIDE` | Inner dimension length and stride (elements) |
+| `STIM_*_D1_LENGTH` / `STIM_*_D1_STRIDE` | Second dimension length and stride |
+| `STIM_*_D2_LENGTH` / `STIM_*_D2_STRIDE` | Optional third dimension length/stride (0 when unused) |
+| `STIM_*_D3_LENGTH` / `STIM_*_D3_STRIDE` | Optional fourth dimension length/stride (0 when unused) |
+| `STIM_*_D4_STRIDE` | Optional stride for a fifth dimension (0 when unused) |
+| `STIM_*_TOT_LENGTH` | Total number of accesses for the transfer |
+| `STIM_*_DIM_ENABLE` | 4-bit mask enabling address-generation dimensions (d1..d4) -> d0 always active |
+| `STIM_MEM_SIZE` | Number of words in the testbench memory |
+| `STIM_TRANSP_MODE` | Transpose mode encoded for the datamover |
+| `STIM_TRANSP_LEN` | Transpose length; 0 uses BANDWIDTH_ALIGNED / ELEM_WIDTH |
+
 ## Built-in Test Targets
 
 The system provides several built-in test targets for comprehensive testing:
