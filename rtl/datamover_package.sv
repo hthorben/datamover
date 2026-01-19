@@ -31,7 +31,7 @@ package datamover_package;
 
   parameter int unsigned MAX_BANDWIDTH = 512; // support maximum 512bits of bandwidth
 
-  typedef enum logic[1:0] { TRANSP_4ELEM, TRANSP_2ELEM, TRANSP_1ELEM, TRANSP_NONE } transp_mode_e;
+  typedef enum logic[1:0] { TRANSP_NONE, TRANSP_1ELEM, TRANSP_2ELEM, TRANSP_4ELEM } transp_mode_e;
   typedef struct packed {
     transp_mode_e                     transp_mode;
     logic [$clog2(MAX_BANDWIDTH/8):0] transp_len;

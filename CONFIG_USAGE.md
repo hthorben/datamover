@@ -171,8 +171,7 @@ The datamover supports three main operation modes:
 | `STIM_*_TOT_LENGTH` | Total number of accesses for the transfer |
 | `STIM_*_DIM_ENABLE` | 4-bit mask enabling address-generation dimensions (d1..d4) -> d0 always active |
 | `STIM_MEM_SIZE` | Number of words in the testbench memory |
-| `STIM_TRANSP_MODE` | Transpose mode encoded for the datamover |
-| `STIM_TRANSP_LEN` | Transpose length; 0 uses BANDWIDTH_ALIGNED / ELEM_WIDTH |
+| `STIM_TRANSP_MODE` | Transpose mode encoded for the datamover: 1,2 or 4 elements |
 
 ## Built-in Test Targets
 
