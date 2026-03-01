@@ -75,7 +75,7 @@ module datamover_streamer #(
     .IW ( IW ),
     .EW ( EW ),
     .EHW( EHW)
-  ) tcdm_prefifo (
+  ) tcdm_prefifo [0:0] (
     .clk ( clk_i )
   );
   
@@ -139,27 +139,39 @@ module datamover_streamer #(
       // that is specifically designed for a LOAD-exclusive channel and
       // a STORE-exclusive channel. It will couple any valid response to
       // the LOAD channel exclusively.
-      hci_core_load_store_mixer #(
-        .DW          ( BW )
+      //hci_core_load_store_mixer #(
+      //  .DW          ( BW )
+      //) i_ld_st_mux_static (
+      //  .clk_i    ( clk_i        ),
+      //  .rst_ni   ( rst_ni       ),
+      //  .clear_i  ( clear_i      ),
+      //  .in_load  ( virt_tcdm[0] ),
+      //  .in_store ( virt_tcdm[1] ),
+      //  .out      ( tcdm_prefifo )
+      //);
+      hci_core_mux_dynamic #(
+        .NB_IN_CHAN  ( 2  ),
+        .NB_OUT_CHAN ( 1  ),
+        .`HCI_SIZE_PARAM(in)(( `HCI_SIZE_PARAM(tcdm) ))
       ) i_ld_st_mux_static (
-        .clk_i    ( clk_i        ),
-        .rst_ni   ( rst_ni       ),
-        .clear_i  ( clear_i      ),
-        .in_load  ( virt_tcdm[0] ),
-        .in_store ( virt_tcdm[1] ),
-        .out      ( tcdm_prefifo )
+        .clk_i   ( clk_i          ),
+        .rst_ni  ( rst_ni         ),
+        .clear_i ( clear_i        ),
+        .in      ( virt_tcdm[1:0] ),
+        .out     ( tcdm_prefifo )
       );
 
       // The HCI core FIFO the request path from the response path, easing
       // timing closure when integrating the accelerator in a cluster.
       hci_core_fifo #(
-        .FIFO_DEPTH ( TCDM_FIFO_DEPTH )
+        .FIFO_DEPTH ( TCDM_FIFO_DEPTH ),
+        .`HCI_SIZE_PARAM(tcdm_initiator)(( `HCI_SIZE_PARAM(tcdm) ))
       ) i_tcdm_fifo (
         .clk_i         ( clk_i             ),
         .rst_ni        ( rst_ni            ),
         .clear_i       ( clear_i           ),
         .flags_o       ( tcdm_fifo_flags   ),
-        .tcdm_target   ( tcdm_prefifo      ),
+        .tcdm_target   ( tcdm_prefifo[0]     ),
         .tcdm_initiator( tcdm_prefilter[0] )
       );
     end
@@ -170,12 +182,13 @@ module datamover_streamer #(
       hci_core_mux_dynamic #(
         .NB_IN_CHAN  ( 2  ),
         .NB_OUT_CHAN ( 1  ),
-        .`HCI_SIZE_PARAM(in)(( `HCI_SIZE_PARAM(tcdm) ))
+        .`HCI_SIZE_PARAM(in)(( `HCI_SIZE_PARAM(tcdm) )),
+        .MULTICYCLE_SUPPORT(1)
       ) i_ld_st_mux_static (
         .clk_i   ( clk_i          ),
         .rst_ni  ( rst_ni         ),
         .clear_i ( clear_i        ),
-        .in      ( virt_tcdm[1:0] ),
+        .in      ( virt_tcdm[1:0] ),   
         .out     ( tcdm_prefilter )
       );
       assign tcdm_fifo_flags.empty = 1'b1;
@@ -188,7 +201,8 @@ module datamover_streamer #(
   // pollute HCI TCDM FIFOs and mixers, and it is better to remove them
   // altogether.
   hci_core_r_valid_filter #(
-    .`HCI_SIZE_PARAM(tcdm_target) ( `HCI_SIZE_PARAM(tcdm) )
+    .`HCI_SIZE_PARAM(tcdm_target) ( `HCI_SIZE_PARAM(tcdm) ),
+    .MULTICYCLE_SUPPORT(1)
   ) i_tcdm_filter (
     .clk_i         ( clk_i                ),
     .rst_ni        ( rst_ni               ),
